@@ -1,81 +1,91 @@
+import 'dart:math' as math;
 import 'package:intl/intl.dart';
-import '../constants/app_constants.dart';
 
-/// Currency metadata representing minor units (decimals), symbol, and name.
-class CurrencyMeta {
-  final String code;
-  final String symbol;
-  final String name;
-  final int minorDigits;
-
-  const CurrencyMeta({
-    required this.code,
-    required this.symbol,
-    required this.name,
-    this.minorDigits = 2,
-  });
-
-  /// 10^minorDigits factor
-  int get factor {
-    int f = 1;
-    for (int i = 0; i < minorDigits; i++) {
-      f *= 10;
-    }
-    return f;
-  }
-}
-
-/// Utility helpers for formatting integer minor amounts (e.g. 1250 cents = $12.50).
+/// Money formatting with a user-selectable default currency.
+///
+/// `format(minor)` uses [defaultCode], which the profile controller keeps in
+/// sync with the currency chosen in Settings. Pass a code to override it
+/// (e.g. an account in another currency).
 class CurrencyFormatter {
   CurrencyFormatter._();
 
-  static const Map<String, CurrencyMeta> supportedCurrencies = {
-    'USD': CurrencyMeta(code: 'USD', symbol: '\$', name: 'US Dollar', minorDigits: 2),
-    'PKR': CurrencyMeta(code: 'PKR', symbol: 'Rs', name: 'Pakistani Rupee', minorDigits: 2),
-    'EUR': CurrencyMeta(code: 'EUR', symbol: 'â‚¬', name: 'Euro', minorDigits: 2),
-    'GBP': CurrencyMeta(code: 'GBP', symbol: 'Â£', name: 'British Pound', minorDigits: 2),
-    'JPY': CurrencyMeta(code: 'JPY', symbol: 'Â¥', name: 'Japanese Yen', minorDigits: 0),
-    'KWD': CurrencyMeta(code: 'KWD', symbol: 'KD', name: 'Kuwaiti Dinar', minorDigits: 3),
-    'INR': CurrencyMeta(code: 'INR', symbol: 'â‚¹', name: 'Indian Rupee', minorDigits: 2),
-    'AED': CurrencyMeta(code: 'AED', symbol: 'AED', name: 'UAE Dirham', minorDigits: 2),
-    'SAR': CurrencyMeta(code: 'SAR', symbol: 'SAR', name: 'Saudi Riyal', minorDigits: 2),
+  /// Currency used when no code is passed.
+  static String defaultCode = 'USD';
+
+  static const _symbols = <String, String>{
+    'USD': r'$',
+    'EUR': '€',
+    'GBP': '£',
+    'PKR': 'Rs',
+    'INR': '₹',
+    'CNY': '¥',
+    'JPY': '¥',
+    'TRY': '₺',
+    'CAD': r'CA$',
+    'AUD': r'A$',
+    'AED': 'AED',
+    'SAR': 'SAR',
+    'BDT': 'Tk',
   };
 
-  static CurrencyMeta getMeta(String? currencyCode) {
-    if (currencyCode == null) {
-      return supportedCurrencies[AppConstants.defaultCurrencyCode]!;
+  static const _zeroDigits = {'JPY', 'KRW', 'VND'};
+  static const _threeDigits = {'KWD', 'BHD', 'OMR'};
+
+  /// "$", "Rs", "€" ... or the code itself when no symbol is known.
+  static String symbolFor([String? code]) {
+    final c = code ?? defaultCode;
+    return _symbols[c] ?? c;
+  }
+
+  static int digitsFor([String? code]) {
+    final c = code ?? defaultCode;
+    if (_zeroDigits.contains(c)) return 0;
+    if (_threeDigits.contains(c)) return 3;
+    return 2;
+  }
+
+  static double _factor(String? code) =>
+      math.pow(10, digitsFor(code)).toDouble();
+
+  /// 125050 + "PKR" -> "Rs 1,250.50"; 125050 + "USD" -> "$1,250.50"
+  static String format(int minor, [String? code]) {
+    final c = code ?? defaultCode;
+    final digits = digitsFor(c);
+    final value = minor.abs() / _factor(c);
+    final pattern = digits > 0 ? '#,##0.${'0' * digits}' : '#,##0';
+    final number = NumberFormat(pattern).format(value);
+    final sym = symbolFor(c);
+    final sep = sym.length >= 2 ? ' ' : '';
+    return '${minor < 0 ? '-' : ''}$sym$sep$number';
+  }
+
+  /// 4500000 -> "$45K", 125000000 -> "$1.3M"
+  static String formatCompact(int minor, [String? code]) {
+    final c = code ?? defaultCode;
+    final value = minor.abs() / _factor(c);
+    String trim(double v) =>
+        v.toStringAsFixed(1).replaceAll(RegExp(r'\.0$'), '');
+
+    String body;
+    if (value >= 1e9) {
+      body = '${trim(value / 1e9)}B';
+    } else if (value >= 1e6) {
+      body = '${trim(value / 1e6)}M';
+    } else if (value >= 1e3) {
+      body = '${trim(value / 1e3)}K';
+    } else {
+      body =
+          value % 1 == 0 ? value.toStringAsFixed(0) : value.toStringAsFixed(2);
     }
-    return supportedCurrencies[currencyCode.toUpperCase()] ??
-        CurrencyMeta(code: currencyCode, symbol: currencyCode, name: currencyCode, minorDigits: 2);
+    final sym = symbolFor(c);
+    final sep = sym.length >= 2 ? ' ' : '';
+    return '${minor < 0 ? '-' : ''}$sym$sep$body';
   }
 
-  /// Converts an integer minor amount to double (e.g. 1250 -> 12.50)
-  static double toMajor(int amountMinor, [String? currencyCode]) {
-    final meta = getMeta(currencyCode);
-    return amountMinor / meta.factor;
-  }
+  /// 125050 -> 1250.5
+  static double toMajor(int minor, [String? code]) => minor / _factor(code);
 
-  /// Converts user input major double to integer minor (e.g. 12.50 -> 1250)
-  static int toMinor(double amountMajor, [String? currencyCode]) {
-    final meta = getMeta(currencyCode);
-    return (amountMajor * meta.factor).round();
-  }
-
-  /// Formats an integer minor amount (e.g. 1250 -> "$12.50")
-  static String format(int amountMinor, [String? currencyCode]) {
-    final meta = getMeta(currencyCode);
-    final major = toMajor(amountMinor, currencyCode);
-    final formatter = NumberFormat.currency(
-      symbol: meta.symbol,
-      decimalDigits: meta.minorDigits,
-    );
-    return formatter.format(major);
-  }
-
-  /// Compact format for large numbers (e.g. 1250000 -> "$12.5K")
-  static String formatCompact(int amountMinor, [String? currencyCode]) {
-    final meta = getMeta(currencyCode);
-    final major = toMajor(amountMinor, currencyCode);
-    return NumberFormat.compactCurrency(symbol: meta.symbol).format(major);
-  }
+  /// 1250.5 -> 125050
+  static int toMinor(double major, [String? code]) =>
+      (major * _factor(code)).round();
 }

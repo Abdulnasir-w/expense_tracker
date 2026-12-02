@@ -39,7 +39,6 @@ final categoriesProvider =
 );
 
 final activeCategoriesProvider = Provider<List<CategoryEntity>>((ref) {
-  final categories = ref.watch(categoriesProvider).valueOrNull ?? [];
+  final categories = ref.watch(categoriesProvider).value ?? [];
   return categories.where((c) => !c.isArchived).toList();
 });
-

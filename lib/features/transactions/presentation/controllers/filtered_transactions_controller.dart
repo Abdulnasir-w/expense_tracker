@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/legacy.dart';
 import '../../domain/entities/transaction_entity.dart';
 import 'transaction_controller.dart';
 import 'transaction_filter.dart';
@@ -57,9 +58,9 @@ final transactionFilterProvider =
 
 /// Watches the transactions list and current filter to return matching & sorted records.
 final filteredTransactionsProvider = Provider<List<TransactionEntity>>((ref) {
-  final all = ref.watch(transactionControllerProvider).valueOrNull ?? [];
+  final all = ref.watch(transactionControllerProvider).value ?? [];
   final filter = ref.watch(transactionFilterProvider);
-  final categories = ref.watch(categoriesProvider).valueOrNull ?? [];
+  final categories = ref.watch(categoriesProvider).value ?? [];
 
   // Map category IDs to names for search query matching
   final catNameMap = {for (var c in categories) c.id: c.name.toLowerCase()};
@@ -80,7 +81,8 @@ final filteredTransactionsProvider = Provider<List<TransactionEntity>>((ref) {
     }
 
     // 3. Category IDs
-    if (filter.categoryIds.isNotEmpty && !filter.categoryIds.contains(t.categoryId)) {
+    if (filter.categoryIds.isNotEmpty &&
+        !filter.categoryIds.contains(t.categoryId)) {
       return false;
     }
 
@@ -107,10 +109,12 @@ final filteredTransactionsProvider = Provider<List<TransactionEntity>>((ref) {
     }
 
     // 6. Min/Max Amount
-    if (filter.minAmountMinor != null && t.amountMinor < filter.minAmountMinor!) {
+    if (filter.minAmountMinor != null &&
+        t.amountMinor < filter.minAmountMinor!) {
       return false;
     }
-    if (filter.maxAmountMinor != null && t.amountMinor > filter.maxAmountMinor!) {
+    if (filter.maxAmountMinor != null &&
+        t.amountMinor > filter.maxAmountMinor!) {
       return false;
     }
 
@@ -135,4 +139,3 @@ final filteredTransactionsProvider = Provider<List<TransactionEntity>>((ref) {
 
   return filtered;
 });
-

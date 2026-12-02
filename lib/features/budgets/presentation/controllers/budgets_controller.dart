@@ -33,7 +33,7 @@ final budgetsProvider =
 
 /// Computes total spent in the current month for each category from transactions.
 final categorySpentThisMonthProvider = Provider<Map<String, int>>((ref) {
-  final transactions = ref.watch(transactionControllerProvider).valueOrNull ?? [];
+  final transactions = ref.watch(transactionControllerProvider).value ?? [];
   final now = DateTime.now();
 
   final Map<String, int> spentMap = {};
@@ -50,4 +50,3 @@ final totalSpentThisMonthProvider = Provider<int>((ref) {
   final spentMap = ref.watch(categorySpentThisMonthProvider);
   return spentMap.values.fold<int>(0, (sum, val) => sum + val);
 });
-

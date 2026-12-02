@@ -1,3 +1,7 @@
+import 'package:expense_tracker/core/di/providers.dart';
+import 'package:expense_tracker/core/notification/notification_service.dart';
+import 'package:expense_tracker/features/settings/data/notification_setting_store.dart';
+import 'package:expense_tracker/features/settings/presentation/controllers/notification_setting_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/database/hive_service.dart';
@@ -15,6 +19,9 @@ void main() async {
 
   // ── Local database ───────────────────────────────────────────────────────
   await HiveService.init();
+  final notificationService = NotificationService();
+  await notificationService.init();
+  final notifSettingsStore = await NotificationSettingsStore.open();
 
   // ── Firebase initialization (enable when firebase_options.dart exists) ──
   // await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
@@ -24,5 +31,10 @@ void main() async {
   //   return true;
   // };
 
-  runApp(const ProviderScope(child: App()));
+  runApp(ProviderScope(overrides: [
+    notificationServiceProvider.overrideWithValue(notificationService),
+    notificationSettingsStoreProvider.overrideWithValue(notifSettingsStore),
+
+    // ...your other overrides
+  ], child: const App()));
 }

@@ -6,12 +6,6 @@ import 'package:expense_tracker/shared/widgets/category_badge.dart';
 import 'package:flutter/material.dart';
 
 class TxnTile extends StatelessWidget {
-  final TransactionEntity transaction;
-  final String categoryName;
-  final String accountLabel;
-  final int? categoryColor;
-  final String? categoryIconKey;
-  final VoidCallback onTap;
   const TxnTile({
     super.key,
     required this.transaction,
@@ -20,7 +14,17 @@ class TxnTile extends StatelessWidget {
     required this.onTap,
     this.categoryColor,
     this.categoryIconKey,
+    this.hasReceipt = false,
   });
+
+  final bool hasReceipt;
+
+  final TransactionEntity transaction;
+  final String categoryName;
+  final String accountLabel;
+  final int? categoryColor;
+  final String? categoryIconKey;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -33,8 +37,9 @@ class TxnTile extends StatelessWidget {
     final amountColor =
         t.isIncome ? pal.income : (t.isTransfer ? cs.primary : pal.expense);
     final sign = t.isIncome ? '+' : (t.isTransfer ? '' : '-');
-    final badgeColor =
-        categoryColor != null ? Color(categoryColor!) : amountColor;
+    final badgeColor = t.isTransfer
+        ? cs.primary
+        : (categoryColor != null ? Color(categoryColor!) : amountColor);
     final subtitle = t.isTransfer
         ? 'Transfer · $accountLabel'
         : '$categoryName · $accountLabel';
@@ -56,8 +61,10 @@ class TxnTile extends StatelessWidget {
             child: Row(
               children: [
                 CategoryBadge(
-                  icon: AppCategoryIcons.getIcon(categoryIconKey ??
-                      (t.isIncome ? 'payments' : 'category')),
+                  icon: t.isTransfer
+                      ? Icons.swap_horiz_rounded
+                      : AppCategoryIcons.getIcon(categoryIconKey ??
+                          (t.isIncome ? 'payments' : 'category')),
                   color: badgeColor,
                   size: 46,
                 ),
@@ -66,12 +73,23 @@ class TxnTile extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        t.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: tt.titleSmall
-                            ?.copyWith(fontWeight: FontWeight.w700),
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              t.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: tt.titleSmall
+                                  ?.copyWith(fontWeight: FontWeight.w700),
+                            ),
+                          ),
+                          if (hasReceipt) ...[
+                            const SizedBox(width: 6),
+                            Icon(Icons.attach_file_rounded,
+                                size: 15, color: cs.primary),
+                          ],
+                        ],
                       ),
                       const SizedBox(height: 2),
                       Text(

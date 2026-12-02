@@ -40,7 +40,7 @@ final accountsProvider =
 );
 
 final activeAccountsProvider = Provider<List<AccountEntity>>((ref) {
-  final accounts = ref.watch(accountsProvider).valueOrNull ?? [];
+  final accounts = ref.watch(accountsProvider).value ?? [];
   return accounts.where((a) => !a.isArchived).toList();
 });
 
@@ -51,8 +51,8 @@ final activeAccountsProvider = Provider<List<AccountEntity>>((ref) {
 ///                + sum(transfers into this account)
 ///                - sum(transfers out of this account)
 final accountBalancesProvider = Provider<Map<String, int>>((ref) {
-  final accounts = ref.watch(accountsProvider).valueOrNull ?? [];
-  final transactions = ref.watch(transactionControllerProvider).valueOrNull ?? [];
+  final accounts = ref.watch(accountsProvider).value ?? [];
+  final transactions = ref.watch(transactionControllerProvider).value ?? [];
 
   final Map<String, int> balances = {};
   for (final a in accounts) {
@@ -67,11 +67,11 @@ final accountBalancesProvider = Provider<Map<String, int>>((ref) {
     } else if (t.isTransfer) {
       balances[t.accountId] = (balances[t.accountId] ?? 0) - t.amountMinor;
       if (t.toAccountId != null) {
-        balances[t.toAccountId!] = (balances[t.toAccountId!] ?? 0) + t.amountMinor;
+        balances[t.toAccountId!] =
+            (balances[t.toAccountId!] ?? 0) + t.amountMinor;
       }
     }
   }
 
   return balances;
 });
-

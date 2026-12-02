@@ -1,9 +1,12 @@
 import 'package:expense_tracker/core/router/app_routes.dart';
+import 'package:expense_tracker/features/backup/presentation/screens/backup_screen.dart';
+import 'package:expense_tracker/features/goals/presentation/screens/goals_screen.dart';
 import 'package:expense_tracker/features/onboarding/presentation/screens/onboarding_screen.dart';
 import 'package:expense_tracker/features/onboarding/presentation/screens/profile_setup_screen.dart';
 import 'package:expense_tracker/features/onboarding/presentation/screens/welcome_screen.dart';
 import 'package:expense_tracker/features/profile/presentation/screens/edit_profile_screen.dart';
 import 'package:expense_tracker/features/profile/presentation/screens/profile_screen.dart';
+import 'package:expense_tracker/features/settings/presentation/screens/more_screen.dart';
 import 'package:expense_tracker/features/splash/presentation/screens/splash_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -84,10 +87,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 const NoTransitionPage(child: StatisticsScreen()),
           ),
           GoRoute(
-            path: AppRoutes.settings,
-            name: 'settings',
-            pageBuilder: (c, s) =>
-                const NoTransitionPage(child: SettingsScreen()),
+            path: AppRoutes.more,
+            name: 'more',
+            pageBuilder: (c, s) => const NoTransitionPage(child: MoreScreen()),
           ),
         ],
       ),
@@ -106,11 +108,28 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         ],
       ),
 
+      GoRoute(
+        path: AppRoutes.settings,
+        name: 'settings',
+        builder: (c, s) => const SettingsScreen(),
+      ),
+
       // ── Management & Planning (full-screen) ──
       GoRoute(
         path: AppRoutes.accounts,
         name: 'accounts',
         builder: (c, s) => const AccountsScreen(),
+      ),
+
+      GoRoute(
+        path: AppRoutes.goals,
+        name: 'goals',
+        builder: (c, s) => const GoalsScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.backup,
+        name: 'backup screen',
+        builder: (c, s) => const BackupScreen(),
       ),
       GoRoute(
         path: AppRoutes.categories,

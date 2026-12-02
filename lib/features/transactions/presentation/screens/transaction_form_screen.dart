@@ -1,9 +1,19 @@
+import 'package:expense_tracker/core/notification/alert.dart';
 import 'package:expense_tracker/core/theme/app_pallete.dart';
+import 'package:expense_tracker/features/transactions/presentation/screens/reciept_viewer_screen.dart';
+import 'package:expense_tracker/features/transactions/presentation/widgets/account_row.dart';
+import 'package:expense_tracker/features/transactions/presentation/widgets/choice.dart';
+import 'package:expense_tracker/features/transactions/presentation/widgets/receipt_row.dart';
+import 'package:expense_tracker/features/transactions/presentation/widgets/source_tile.dart';
+import 'package:expense_tracker/features/transactions/presentation/widgets/type_pill.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
 import '../../../../core/database/hive_service.dart';
+import '../../../../core/notification/reminder_coordinator.dart';
+import '../../../../core/storage/receipt_store.dart';
 import '../../../../core/theme/app_category_icons.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../shared/widgets/screen_header.dart';
@@ -13,7 +23,10 @@ import '../../../categories/domain/entities/category_entity.dart';
 import '../../domain/entities/transaction_entity.dart';
 import '../controllers/transaction_controller.dart';
 
-/// Single unified form screen for both Adding and Editing transactions.
+/// Transfers are not income or expense, so they carry this reserved id
+/// instead of a real category.
+const kTransferCategoryId = 'transfer';
+
 class TransactionFormScreen extends ConsumerStatefulWidget {
   final TransactionEntity? initialTransaction;
   final TransactionType defaultType;
@@ -43,6 +56,10 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
   bool _isSaving = false;
   bool _hasUserEdits = false;
 
+  // Receipts
+  List<String> _receipts = [];
+  List<String> _originalReceipts = [];
+
   bool get _isEditMode => widget.initialTransaction != null;
 
   @override
@@ -57,6 +74,8 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
           CurrencyFormatter.toMajor(init.amountMinor, init.currencyCode);
       amountText =
           major % 1 == 0 ? major.toInt().toString() : major.toStringAsFixed(2);
+      _originalReceipts = ref.read(receiptStoreProvider).get(init.id);
+      _receipts = List.of(_originalReceipts);
     }
 
     _titleController = TextEditingController(text: init?.title ?? '');
@@ -114,8 +133,84 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
     for (final a in accounts) {
       if (a.id == _accountId) return a.currencyCode as String;
     }
-    return 'USD';
+    return CurrencyFormatter.defaultCode;
   }
+
+  // ── Receipts ──────────────────────────────────────────────────────────
+
+  Future<void> _addReceipt() async {
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Add receipt',
+                  style: Theme.of(ctx)
+                      .textTheme
+                      .titleMedium
+                      ?.copyWith(fontWeight: FontWeight.w800)),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Expanded(
+                    child: SourceTile(
+                      icon: Icons.photo_camera_rounded,
+                      label: 'Camera',
+                      onTap: () => Navigator.pop(ctx, ImageSource.camera),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: SourceTile(
+                      icon: Icons.photo_library_rounded,
+                      label: 'Gallery',
+                      onTap: () => Navigator.pop(ctx, ImageSource.gallery),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (source == null) return;
+
+    final picked = await ImagePicker().pickImage(
+      source: source,
+      maxWidth: 1600,
+      imageQuality: 80,
+    );
+    if (picked == null) return;
+    final saved = await ref.read(receiptStoreProvider).importFile(picked.path);
+    if (!mounted) return;
+    setState(() {
+      _receipts.add(saved);
+      _hasUserEdits = true;
+    });
+  }
+
+  void _openReceipt(int index) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => ReceiptViewerScreen(
+          paths: List.of(_receipts),
+          initialIndex: index,
+        ),
+      ),
+    );
+  }
+
+  /// Files picked in this session but never saved.
+  Future<void> _cleanupUnsavedReceipts() => ref
+      .read(receiptStoreProvider)
+      .deleteFiles(_receipts.where((p) => !_originalReceipts.contains(p)));
+
+  // ── Save / delete ─────────────────────────────────────────────────────
 
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
@@ -150,7 +245,9 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
       type: _type,
       amountMinor: amountMinor,
       currencyCode: currency,
-      categoryId: _categoryId ?? HiveService.defaultCategoryIdOther,
+      categoryId: _type == TransactionType.transfer
+          ? kTransferCategoryId
+          : (_categoryId ?? HiveService.defaultCategoryIdOther),
       accountId: _accountId!,
       toAccountId: _type == TransactionType.transfer ? _toAccountId : null,
       date: _selectedDate,
@@ -162,6 +259,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
       updatedAt: now,
     );
 
+    final store = ref.read(receiptStoreProvider);
     if (_isEditMode) {
       await ref
           .read(transactionControllerProvider.notifier)
@@ -171,6 +269,14 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
           .read(transactionControllerProvider.notifier)
           .addTransaction(entity);
     }
+    await store.set(entity.id, _receipts);
+    await store
+        .deleteFiles(_originalReceipts.where((p) => !_receipts.contains(p)));
+
+    // Fire a budget alert if this pushed a category past 80% / 100%, and skip
+    // today's daily nudge now that something has been logged.
+    await ref.read(alertsProvider).checkAll();
+    await ref.read(reminderCoordinatorProvider).sync();
 
     if (mounted) {
       Navigator.pop(context);
@@ -202,9 +308,11 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
       ),
     );
     if (ok != true) return;
+    final store = ref.read(receiptStoreProvider);
     await ref
         .read(transactionControllerProvider.notifier)
         .deleteTransaction(t.id);
+    await store.removeAll(t.id);
     if (!mounted) return;
     setState(() => _hasUserEdits = false);
     Navigator.pop(context);
@@ -248,24 +356,24 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
       _accountId = accounts.first.id;
     }
 
-    // Filter categories matching current transaction type
+    // Categories only apply to income/expense (never to transfers)
     final matchingCategories = categories.where((c) {
       if (_type == TransactionType.income) {
         return c.type == CategoryType.income || c.type == CategoryType.both;
       } else if (_type == TransactionType.expense) {
         return c.type == CategoryType.expense || c.type == CategoryType.both;
       }
-      return true;
+      return false;
     }).toList();
 
-    // Reset category if not in available list
-    if (_categoryId != null &&
-        !matchingCategories.any((c) => c.id == _categoryId) &&
-        _type != TransactionType.transfer) {
-      _categoryId =
-          matchingCategories.isNotEmpty ? matchingCategories.first.id : null;
-    } else if (_categoryId == null && matchingCategories.isNotEmpty) {
-      _categoryId = matchingCategories.first.id;
+    if (_type != TransactionType.transfer) {
+      if (_categoryId != null &&
+          !matchingCategories.any((c) => c.id == _categoryId)) {
+        _categoryId =
+            matchingCategories.isNotEmpty ? matchingCategories.first.id : null;
+      } else if (_categoryId == null && matchingCategories.isNotEmpty) {
+        _categoryId = matchingCategories.first.id;
+      }
     }
 
     final typeColor = switch (_type) {
@@ -301,7 +409,10 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
         if (!didPop) {
           final navigator = Navigator.of(context);
           final discard = await _onWillPop();
-          if (discard) navigator.pop();
+          if (discard) {
+            await _cleanupUnsavedReceipts();
+            navigator.pop();
+          }
         }
       },
       child: AppStatusBar(
@@ -347,7 +458,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                           ),
                           child: Row(
                             children: [
-                              _TypePill(
+                              TypePill(
                                 label: 'Expense',
                                 icon: Icons.north_east_rounded,
                                 active: _type == TransactionType.expense,
@@ -358,7 +469,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                                   _hasUserEdits = true;
                                 }),
                               ),
-                              _TypePill(
+                              TypePill(
                                 label: 'Income',
                                 icon: Icons.south_west_rounded,
                                 active: _type == TransactionType.income,
@@ -369,7 +480,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                                   _hasUserEdits = true;
                                 }),
                               ),
-                              _TypePill(
+                              TypePill(
                                 label: 'Transfer',
                                 icon: Icons.swap_horiz_rounded,
                                 active: _type == TransactionType.transfer,
@@ -406,13 +517,12 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                               const SizedBox(height: 4),
                               Row(
                                 mainAxisAlignment: MainAxisAlignment.center,
-                                crossAxisAlignment: CrossAxisAlignment.center,
                                 children: [
                                   Text(
-                                    currency,
-                                    style: tt.titleMedium?.copyWith(
+                                    CurrencyFormatter.symbolFor(currency),
+                                    style: tt.titleLarge?.copyWith(
                                       color: typeColor.withValues(alpha: 0.8),
-                                      fontWeight: FontWeight.w700,
+                                      fontWeight: FontWeight.w800,
                                     ),
                                   ),
                                   const SizedBox(width: 10),
@@ -447,17 +557,25 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                                           ),
                                         ),
                                         validator: (v) {
-                                          if (v == null || v.isEmpty)
+                                          if (v == null || v.isEmpty) {
                                             return 'Enter an amount';
+                                          }
                                           final n = double.tryParse(v);
-                                          if (n == null || n <= 0)
+                                          if (n == null || n <= 0) {
                                             return 'Enter a valid amount';
+                                          }
                                           return null;
                                         },
                                       ),
                                     ),
                                   ),
                                 ],
+                              ),
+                              Text(
+                                currency,
+                                style: tt.labelSmall?.copyWith(
+                                  color: typeColor.withValues(alpha: 0.7),
+                                ),
                               ),
                             ],
                           ),
@@ -471,7 +589,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                           textCapitalization: TextCapitalization.sentences,
                           textInputAction: TextInputAction.next,
                           decoration: const InputDecoration(
-                            hintText: 'e.g. Groceries, Salary, Rent',
+                            hintText: 'e.g. Groceries, Salary, Savings',
                             prefixIcon: Icon(Icons.edit_outlined),
                           ),
                           validator: (v) => v == null || v.trim().isEmpty
@@ -480,18 +598,17 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                         ),
                         const SizedBox(height: 22),
 
-                        // ── Category ──────────────────────────────────
+                        // ── Category (income / expense only) ──────────
                         if (_type != TransactionType.transfer) ...[
                           const _Label('Category'),
                           Wrap(
                             spacing: 8,
                             runSpacing: 8,
                             children: matchingCategories.map((c) {
-                              final color = Color(c.colorValue);
-                              return _Choice(
+                              return Choice(
                                 label: c.name,
                                 icon: AppCategoryIcons.getIcon(c.iconKey),
-                                color: color,
+                                color: Color(c.colorValue),
                                 selected: _categoryId == c.id,
                                 onTap: () => setState(() {
                                   _categoryId = c.id;
@@ -501,13 +618,38 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                             }).toList(),
                           ),
                           const SizedBox(height: 22),
+                        ] else ...[
+                          Container(
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: cs.primaryContainer
+                                  .withValues(alpha: dark ? 0.3 : 0.5),
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(Icons.info_outline_rounded,
+                                    size: 18, color: cs.primary),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    'A transfer moves money between your own accounts. '
+                                    'It is not an expense or income, so it never changes your spending totals or budgets.',
+                                    style: tt.bodySmall
+                                        ?.copyWith(color: cs.onSurfaceVariant),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 22),
                         ],
 
                         // ── Accounts ──────────────────────────────────
                         _Label(_type == TransactionType.transfer
                             ? 'From account'
                             : 'Account'),
-                        _AccountRow(
+                        AccountRow(
                           accounts: accounts,
                           selectedId: _accountId,
                           onSelect: (id) => setState(() {
@@ -519,7 +661,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                         if (_type == TransactionType.transfer) ...[
                           const SizedBox(height: 16),
                           const _Label('To account'),
-                          _AccountRow(
+                          AccountRow(
                             accounts: accounts
                                 .where((a) => a.id != _accountId)
                                 .toList(),
@@ -538,21 +680,21 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                           spacing: 8,
                           runSpacing: 8,
                           children: [
-                            _Choice(
+                            Choice(
                               label: 'Today',
                               icon: Icons.today_rounded,
                               color: cs.primary,
                               selected: isToday,
                               onTap: () => _setDate(DateTime.now()),
                             ),
-                            _Choice(
+                            Choice(
                               label: 'Yesterday',
                               icon: Icons.history_rounded,
                               color: cs.primary,
                               selected: isYesterday,
                               onTap: () => _setDate(yesterday),
                             ),
-                            _Choice(
+                            Choice(
                               label: isCustomDate
                                   ? DateFormat('d MMM yyyy')
                                       .format(_selectedDate)
@@ -563,6 +705,21 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                               onTap: _pickDate,
                             ),
                           ],
+                        ),
+                        const SizedBox(height: 22),
+
+                        // ── Receipt ───────────────────────────────────
+                        const _Label('Receipt (optional)'),
+                        ReceiptRow(
+                          paths: _receipts,
+                          canAdd:
+                              _receipts.length < ReceiptStore.maxPerTransaction,
+                          onAdd: _addReceipt,
+                          onOpen: _openReceipt,
+                          onRemove: (i) => setState(() {
+                            _receipts.removeAt(i);
+                            _hasUserEdits = true;
+                          }),
                         ),
                         const SizedBox(height: 22),
 
@@ -642,143 +799,4 @@ class _Label extends StatelessWidget {
               ?.copyWith(fontWeight: FontWeight.w800),
         ),
       );
-}
-
-class _TypePill extends StatelessWidget {
-  const _TypePill({
-    required this.label,
-    required this.icon,
-    required this.active,
-    required this.fg,
-    required this.bg,
-    required this.onTap,
-  });
-
-  final String label;
-  final IconData icon;
-  final bool active;
-  final Color fg;
-  final Color bg;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return Expanded(
-      child: GestureDetector(
-        onTap: onTap,
-        behavior: HitTestBehavior.opaque,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          padding: const EdgeInsets.symmetric(vertical: 11),
-          decoration: BoxDecoration(
-            color: active ? bg : Colors.transparent,
-            borderRadius: BorderRadius.circular(14),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(icon, size: 16, color: active ? fg : cs.onSurfaceVariant),
-              const SizedBox(width: 6),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: active ? FontWeight.w800 : FontWeight.w500,
-                  color: active ? fg : cs.onSurfaceVariant,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Selectable pill with an icon, used for categories and dates.
-class _Choice extends StatelessWidget {
-  const _Choice({
-    required this.label,
-    required this.icon,
-    required this.color,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final IconData icon;
-  final Color color;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-        decoration: BoxDecoration(
-          color: selected ? color.withValues(alpha: 0.16) : Colors.transparent,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: selected ? color : cs.outlineVariant,
-            width: selected ? 1.6 : 1,
-          ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 17, color: selected ? color : cs.onSurfaceVariant),
-            const SizedBox(width: 7),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
-                color: selected ? cs.onSurface : cs.onSurfaceVariant,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _AccountRow extends StatelessWidget {
-  const _AccountRow({
-    required this.accounts,
-    required this.selectedId,
-    required this.onSelect,
-  });
-
-  final List accounts;
-  final String? selectedId;
-  final ValueChanged<String> onSelect;
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    if (accounts.isEmpty) {
-      return Text('No other accounts available',
-          style: TextStyle(color: cs.onSurfaceVariant));
-    }
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: [
-        for (final a in accounts)
-          _Choice(
-            label: a.name as String,
-            icon: AppCategoryIcons.getIcon(a.iconKey as String),
-            color: Color(a.colorValue as int),
-            selected: selectedId == a.id,
-            onTap: () => onSelect(a.id as String),
-          ),
-      ],
-    );
-  }
 }

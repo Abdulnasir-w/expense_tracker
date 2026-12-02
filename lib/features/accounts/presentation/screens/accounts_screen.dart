@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:uuid/uuid.dart';
+import '../../../../core/notification/low_balance_service.dart';
 import '../../../../core/router/app_routes.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../shared/widgets/category_badge.dart';
@@ -40,10 +41,55 @@ class AccountsScreen extends ConsumerWidget {
     );
   }
 
+  Future<void> _editLowBalance(
+      BuildContext context, WidgetRef ref, AccountEntity account) async {
+    final current = ref.read(lowBalanceThresholdsProvider)[account.id];
+    final controller = TextEditingController(
+        text: current != null ? formatMinorInput(current) : '');
+    final result = await showDialog<int>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Low balance alert'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Get notified when ${account.name} drops below:'),
+            const SizedBox(height: 14),
+            MoneyField(
+              controller: controller,
+              label: 'Alert below',
+              currencyCode: account.currencyCode,
+              textInputAction: TextInputAction.done,
+            ),
+          ],
+        ),
+        actions: [
+          if (current != null)
+            TextButton(
+                onPressed: () => Navigator.pop(c, -1),
+                child: const Text('Remove')),
+          TextButton(
+              onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
+          FilledButton(
+              onPressed: () => Navigator.pop(c, parseMinor(controller.text)),
+              child: const Text('Save')),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (result == null) return;
+    await ref
+        .read(lowBalanceThresholdsProvider.notifier)
+        .set(account.id, result <= 0 ? null : result);
+    await ref.read(lowBalanceServiceProvider).check();
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final accountsAsync = ref.watch(accountsProvider);
     final accountBalances = ref.watch(accountBalancesProvider);
+    final thresholds = ref.watch(lowBalanceThresholdsProvider);
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
     final pal = context.palette;
@@ -178,6 +224,9 @@ class AccountsScreen extends ConsumerWidget {
                             balanceMinor: accountBalances[account.id] ??
                                 account.initialBalanceMinor,
                             onEdit: () => _openSheet(context, account),
+                            lowBalanceMinor: thresholds[account.id],
+                            onLowBalance: () =>
+                                _editLowBalance(context, ref, account),
                             onArchive: () => ref
                                 .read(accountsProvider.notifier)
                                 .archiveAccount(account.id),
@@ -211,6 +260,9 @@ class AccountsScreen extends ConsumerWidget {
                               balanceMinor: accountBalances[account.id] ??
                                   account.initialBalanceMinor,
                               onEdit: () => _openSheet(context, account),
+                              lowBalanceMinor: thresholds[account.id],
+                              onLowBalance: () =>
+                                  _editLowBalance(context, ref, account),
                               onArchive: () => ref
                                   .read(accountsProvider.notifier)
                                   .updateAccount(
@@ -237,6 +289,8 @@ class _AccountTile extends StatelessWidget {
     required this.balanceMinor,
     required this.onEdit,
     required this.onArchive,
+    required this.onLowBalance,
+    this.lowBalanceMinor,
     this.isArchivedList = false,
   });
 
@@ -244,6 +298,8 @@ class _AccountTile extends StatelessWidget {
   final int balanceMinor;
   final VoidCallback onEdit;
   final VoidCallback onArchive;
+  final VoidCallback onLowBalance;
+  final int? lowBalanceMinor;
   final bool isArchivedList;
 
   @override
@@ -298,6 +354,24 @@ class _AccountTile extends StatelessWidget {
                         style:
                             tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
                       ),
+                      if (lowBalanceMinor != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 3),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.notifications_active_rounded,
+                                  size: 12, color: pal.warning),
+                              const SizedBox(width: 4),
+                              Text(
+                                'Alert below ${CurrencyFormatter.formatCompact(lowBalanceMinor!, account.currencyCode)}',
+                                style: tt.labelSmall?.copyWith(
+                                    color: pal.warning,
+                                    fontWeight: FontWeight.w700),
+                              ),
+                            ],
+                          ),
+                        ),
                     ],
                   ),
                 ),
@@ -326,9 +400,16 @@ class _AccountTile extends StatelessWidget {
                   onSelected: (val) {
                     if (val == 'edit') onEdit();
                     if (val == 'archive') onArchive();
+                    if (val == 'low') onLowBalance();
                   },
                   itemBuilder: (ctx) => [
                     const PopupMenuItem(value: 'edit', child: Text('Edit')),
+                    PopupMenuItem(
+                      value: 'low',
+                      child: Text(lowBalanceMinor == null
+                          ? 'Set low balance alert'
+                          : 'Edit low balance alert'),
+                    ),
                     PopupMenuItem(
                       value: 'archive',
                       child: Text(isArchivedList ? 'Unarchive' : 'Archive'),

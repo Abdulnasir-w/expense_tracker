@@ -28,4 +28,9 @@ class AppRoutes {
   static const String categories = '/categories';
   static const String budgets = '/budgets';
   static const String recurring = '/recurring';
+
+  static const String goals = '/goals';
+  static const String backup = '/backup';
+
+  static const String more = '/more';
 }

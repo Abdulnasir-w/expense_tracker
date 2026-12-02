@@ -90,7 +90,8 @@ class _TourHostState extends ConsumerState<TourHost> {
         targetKey: k.addButton,
         icon: Icons.add_rounded,
         title: 'Log in seconds',
-        body: 'Tap + to add an income or an expense. It works offline, so it is instant.',
+        body:
+            'Tap + to add an income or an expense. It works offline, so it is instant.',
       ),
       TourStep(
         targetKey: k.navTransactions,
@@ -106,9 +107,10 @@ class _TourHostState extends ConsumerState<TourHost> {
       ),
       TourStep(
         targetKey: k.navSettings,
-        icon: Icons.tune_rounded,
-        title: 'Make it yours',
-        body: 'Change the theme, edit your profile and replay this tour here.',
+        icon: Icons.grid_view_rounded,
+        title: 'Everything else is in More',
+        body:
+            'Your profile, accounts, budgets, goals, backup and settings live here.',
       ),
     ];
 
@@ -208,27 +210,33 @@ class _TourOverlayState extends State<_TourOverlay> {
                 CircleAvatar(
                   radius: 18,
                   backgroundColor: cs.primaryContainer,
-                  child: Icon(step.icon, size: 20, color: cs.onPrimaryContainer),
+                  child:
+                      Icon(step.icon, size: 20, color: cs.onPrimaryContainer),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(step.title,
-                      style: tt.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+                      style: tt.titleMedium
+                          ?.copyWith(fontWeight: FontWeight.w700)),
                 ),
                 Text('${_i + 1} of ${widget.steps.length}',
-                    style: tt.labelMedium?.copyWith(color: cs.onSurfaceVariant)),
+                    style:
+                        tt.labelMedium?.copyWith(color: cs.onSurfaceVariant)),
               ],
             ),
             const SizedBox(height: 10),
             Text(step.body,
-                style: tt.bodyMedium?.copyWith(height: 1.4, color: cs.onSurfaceVariant)),
+                style: tt.bodyMedium
+                    ?.copyWith(height: 1.4, color: cs.onSurfaceVariant)),
             const SizedBox(height: 8),
             Row(
               children: [
                 if (!_last)
-                  TextButton(onPressed: widget.onClose, child: const Text('Skip')),
+                  TextButton(
+                      onPressed: widget.onClose, child: const Text('Skip')),
                 const Spacer(),
-                if (_i > 0) TextButton(onPressed: _back, child: const Text('Back')),
+                if (_i > 0)
+                  TextButton(onPressed: _back, child: const Text('Back')),
                 const SizedBox(width: 4),
                 FilledButton(
                   onPressed: _next,
@@ -268,7 +276,8 @@ class _TourOverlayState extends State<_TourOverlay> {
               duration: const Duration(milliseconds: 250),
               child: Align(
                 key: ValueKey(_i),
-                alignment: cardAbove ? Alignment.bottomCenter : Alignment.topCenter,
+                alignment:
+                    cardAbove ? Alignment.bottomCenter : Alignment.topCenter,
                 child: Padding(
                   padding: EdgeInsets.only(
                     left: 20,
@@ -302,7 +311,8 @@ class _SpotlightPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final inflated = hole.inflate(8);
     final nearlySquare = (hole.width - hole.height).abs() < 8;
-    final radius = Radius.circular(nearlySquare ? inflated.shortestSide / 2 : 16);
+    final radius =
+        Radius.circular(nearlySquare ? inflated.shortestSide / 2 : 16);
     final rrect = RRect.fromRectAndRadius(inflated, radius);
 
     final full = Path()..addRect(Offset.zero & size);

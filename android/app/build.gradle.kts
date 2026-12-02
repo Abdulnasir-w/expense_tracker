@@ -27,10 +27,11 @@ if (keystorePropertiesFile.exists()) {
 
 android {
     namespace = "com.example.expense_tracker"
-    compileSdk = 36
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
+isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
@@ -49,7 +50,7 @@ android {
     defaultConfig {
         applicationId = "com.example.expense_tracker"
         minSdk = flutter.minSdkVersion
-        targetSdk = 35
+        targetSdk = 37
         versionCode = flutterVersionCode.toInt()
         versionName = flutterVersionName
     }
@@ -72,6 +73,9 @@ android {
             )
         }
     }
+}
+dependencies {
+    add("coreLibraryDesugaring", "com.android.tools:desugar_jdk_libs:2.1.4")
 }
 
    kotlin {

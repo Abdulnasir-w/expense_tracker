@@ -450,6 +450,7 @@ class MoneyField extends StatelessWidget {
     required this.currencyCode,
     this.helper,
     this.textInputAction = TextInputAction.next,
+    this.validator,
   });
 
   final TextEditingController controller;
@@ -457,11 +458,13 @@ class MoneyField extends StatelessWidget {
   final String currencyCode;
   final String? helper;
   final TextInputAction textInputAction;
+  final String? Function(String?)? validator;
 
   @override
   Widget build(BuildContext context) {
     return TextFormField(
       controller: controller,
+      validator: validator,
       textInputAction: textInputAction,
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
       inputFormatters: [
@@ -475,4 +478,13 @@ class MoneyField extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Opens the searchable currency sheet and returns the chosen code (or null).
+Future<String?> pickCurrency(BuildContext context, String current) {
+  return showModalBottomSheet<String>(
+    context: context,
+    isScrollControlled: true,
+    builder: (ctx) => _CurrencySheet(selected: current),
+  );
 }

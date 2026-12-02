@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/legacy.dart';
 import 'package:hive_ce_flutter/hive_ce_flutter.dart';
 
 const String _settingsBoxName = 'app_settings';

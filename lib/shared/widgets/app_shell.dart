@@ -1,8 +1,19 @@
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
+import 'package:expense_tracker/core/notification/alert.dart';
+import 'package:expense_tracker/core/notification/notification_tap_handler.dart';
 import 'package:expense_tracker/core/router/app_routes.dart';
+import 'package:expense_tracker/core/router/notification_router.dart'
+    hide notificationTapHandlerProvider;
+import 'package:expense_tracker/core/di/providers.dart';
+import 'package:expense_tracker/core/backup/backup_service.dart';
+import 'package:expense_tracker/core/storage/app_prefs.dart';
 import 'package:expense_tracker/core/theme/app_pallete.dart';
+import 'package:expense_tracker/features/recurring/presentation/widgets/due_bills_sheet.dart';
+import 'package:expense_tracker/core/notification/reminder_coordinator.dart';
+import 'package:expense_tracker/features/profile/presentation/controllers/profile_controller.dart';
+import 'package:expense_tracker/features/recurring/presentation/controllers/recurring_controller.dart';
 import 'package:expense_tracker/shared/widgets/app_tour.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -21,12 +32,12 @@ class _NavSpec {
 const _tabs = [
   _NavSpec('Home', FluentIcons.home_24_regular, FluentIcons.home_24_filled,
       AppRoutes.home),
-  _NavSpec('Activity', FluentIcons.receipt_20_regular,
+  _NavSpec('Activity', FluentIcons.receipt_24_regular,
       FluentIcons.receipt_24_filled, AppRoutes.transactions),
   _NavSpec('Analytics', FluentIcons.data_pie_24_regular,
       FluentIcons.data_pie_24_filled, AppRoutes.statistics),
-  _NavSpec('Settings', FluentIcons.settings_24_regular,
-      FluentIcons.settings_24_filled, AppRoutes.settings),
+  _NavSpec('More', FluentIcons.grid_24_regular, FluentIcons.grid_24_filled,
+      AppRoutes.more),
 ];
 
 class AppShell extends ConsumerStatefulWidget {
@@ -46,8 +57,81 @@ class _AppShellState extends ConsumerState<AppShell>
   );
   bool _open = false;
 
+  bool _runningRecurring = false;
+  bool _dueSheetOpen = false;
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    // Create any recurring transactions that are due: on launch and every
+    // time the app comes back to the foreground.
+    _lifecycle = AppLifecycleListener(onResume: _runRecurring);
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await _runRecurring();
+      // App was cold-started by tapping a notification.
+      final payload =
+          ref.read(notificationServiceProvider).consumeLaunchPayload();
+      if (payload != null && mounted) {
+        routeNotification(payload, GoRouter.of(context), () async {
+          await ref.read(recurringProvider.notifier).processDueRules();
+        });
+      }
+    });
+  }
+
+  Future<void> _runRecurring() async {
+    if (_runningRecurring || !mounted) return;
+    _runningRecurring = true;
+    try {
+      final created =
+          await ref.read(recurringProvider.notifier).processDueRules();
+      if (created > 0 && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(created == 1
+                ? '1 recurring transaction added'
+                : '$created recurring transactions added'),
+          ),
+        );
+      }
+    } catch (_) {
+      // Rules not loaded yet; the next resume will retry.
+    }
+
+    // Re-arm daily/weekly reminders and check budgets (new spending may have
+    // been created above).
+    await ref.read(alertsProvider).checkAll();
+    await ref.read(reminderCoordinatorProvider).sync();
+    _maybeShowDueSheet(); // ask about bills that are due
+    ref
+        .read(backupServiceProvider)
+        .runAutoBackup(); // weekly, silent, only if enabled
+    _runningRecurring = false;
+  }
+
+  /// Opens the "Did you pay these?" sheet once a day at most. If the user
+  /// closes it without answering, the Home banner stays until they do.
+  Future<void> _maybeShowDueSheet() async {
+    if (!mounted || _dueSheetOpen) return;
+    if (ref.read(dueBillsProvider).isEmpty) return;
+
+    final box = ref.read(appPrefsProvider).box;
+    final now = DateTime.now();
+    final today = '${now.year}-${now.month}-${now.day}';
+    if (box.get('due_sheet_dismissed') == today) return;
+
+    _dueSheetOpen = true;
+    await showDueBillsSheet(context);
+    _dueSheetOpen = false;
+    if (ref.read(dueBillsProvider).isNotEmpty) {
+      await box.put('due_sheet_dismissed', today);
+    }
+  }
+
   @override
   void dispose() {
+    _lifecycle.dispose();
     _menu.dispose();
     super.dispose();
   }
@@ -72,7 +156,7 @@ class _AppShellState extends ConsumerState<AppShell>
   int _indexFor(String location) {
     if (location.startsWith(AppRoutes.transactions)) return 1;
     if (location.startsWith(AppRoutes.statistics)) return 2;
-    if (location.startsWith(AppRoutes.settings)) return 3;
+    if (location.startsWith(AppRoutes.more)) return 3;
     return 0;
   }
 
@@ -81,6 +165,8 @@ class _AppShellState extends ConsumerState<AppShell>
     final location = GoRouterState.of(context).matchedLocation;
     final selected = _indexFor(location);
     final keys = ref.watch(tourKeysProvider);
+    ref.watch(profileControllerProvider); // keeps the default currency in sync
+    ref.watch(notificationTapHandlerProvider); // taps while the app is open
     final cs = Theme.of(context).colorScheme;
     final pal = context.palette;
     final inset = MediaQuery.paddingOf(context).bottom;

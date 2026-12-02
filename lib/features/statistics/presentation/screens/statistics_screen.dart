@@ -11,6 +11,7 @@ import '../../../../shared/widgets/screen_header.dart';
 import '../../../categories/presentation/controllers/categories_controller.dart';
 import '../../../transactions/domain/entities/transaction_entity.dart';
 import '../../../transactions/presentation/controllers/transaction_controller.dart';
+import 'category_transactions_screen.dart';
 
 enum AnalyticsTimeRange { week, month, year, all }
 
@@ -98,7 +99,7 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
   @override
   Widget build(BuildContext context) {
     final transactionsAsync = ref.watch(transactionControllerProvider);
-    final categories = ref.watch(categoriesProvider).valueOrNull ?? [];
+    final categories = ref.watch(categoriesProvider).value ?? [];
     final categoryMap = {for (var c in categories) c.id: c};
     final now = DateTime.now();
 
@@ -262,7 +263,7 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
                       title: _isExpenseMode
                           ? 'Category breakdown'
                           : 'Income sources',
-                      trailing: '${sortedCategories.length} categories',
+                      trailing: 'Tap to see transactions',
                     ),
                     ...sortedCategories.map((entry) {
                       final cat = categoryMap[entry.key];
@@ -281,11 +282,20 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
                             : 0.0,
                         avgTxnMinor: (entry.value / count).round(),
                         isSelected: _selectedCategoryId == entry.key,
-                        onTap: () => setState(() {
-                          _selectedCategoryId = _selectedCategoryId == entry.key
-                              ? null
-                              : entry.key;
-                        }),
+                        onTap: () =>
+                            Navigator.of(context, rootNavigator: true).push(
+                          MaterialPageRoute(
+                            builder: (_) => CategoryTransactionsScreen(
+                              categoryId: entry.key,
+                              categoryName: cat?.name ?? 'Other',
+                              iconKey: cat?.iconKey ?? 'category',
+                              colorValue: cat?.colorValue,
+                              isExpense: _isExpenseMode,
+                              start: startDate,
+                              rangeLabel: _rangeTitle(_timeRange, now),
+                            ),
+                          ),
+                        ),
                       );
                     }),
                   ],
@@ -1460,6 +1470,9 @@ class _CategoryBreakdownTile extends StatelessWidget {
                         ),
                       ],
                     ),
+                    const SizedBox(width: 2),
+                    Icon(Icons.chevron_right_rounded,
+                        color: cs.onSurfaceVariant),
                   ],
                 ),
                 const SizedBox(height: 12),

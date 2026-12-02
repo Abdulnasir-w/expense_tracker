@@ -43,7 +43,7 @@ final transactionControllerProvider =
 
 /// Derived provider: total income across all transactions (excludes transfers)
 final totalIncomeProvider = Provider<int>((ref) {
-  final transactions = ref.watch(transactionControllerProvider).valueOrNull;
+  final transactions = ref.watch(transactionControllerProvider).value;
   if (transactions == null) return 0;
   return transactions
       .where((t) => t.isIncome)
@@ -52,7 +52,7 @@ final totalIncomeProvider = Provider<int>((ref) {
 
 /// Derived provider: total expenses across all transactions (excludes transfers)
 final totalExpensesProvider = Provider<int>((ref) {
-  final transactions = ref.watch(transactionControllerProvider).valueOrNull;
+  final transactions = ref.watch(transactionControllerProvider).value;
   if (transactions == null) return 0;
   return transactions
       .where((t) => t.isExpense)

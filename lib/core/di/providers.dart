@@ -1,3 +1,5 @@
+import 'package:expense_tracker/core/notification/notification_service.dart';
+import 'package:expense_tracker/features/recurring/data/services/recurring_notification_scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 // Transactions
@@ -34,7 +36,8 @@ final transactionLocalDatasourceProvider =
     Provider<TransactionLocalDatasource>((ref) => TransactionLocalDatasource());
 
 final transactionRepositoryProvider = Provider<TransactionRepository>((ref) {
-  return TransactionRepositoryImpl(ref.watch(transactionLocalDatasourceProvider));
+  return TransactionRepositoryImpl(
+      ref.watch(transactionLocalDatasourceProvider));
 });
 
 final getTransactionsProvider = Provider<GetTransactions>((ref) {
@@ -84,3 +87,13 @@ final recurringLocalDatasourceProvider =
 final recurringRepositoryProvider = Provider<RecurringRepository>((ref) {
   return RecurringRepositoryImpl(ref.watch(recurringLocalDatasourceProvider));
 });
+
+final notificationServiceProvider = Provider<NotificationService>(
+  (ref) => throw UnimplementedError('Override in main()'),
+);
+
+final recurringNotificationSchedulerProvider =
+    Provider<RecurringNotificationScheduler>(
+  (ref) =>
+      RecurringNotificationScheduler(ref.read(notificationServiceProvider)),
+);
