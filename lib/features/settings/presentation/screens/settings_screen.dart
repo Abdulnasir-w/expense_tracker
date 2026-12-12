@@ -5,9 +5,11 @@ import 'package:expense_tracker/core/utils/currency_formatter.dart';
 import 'package:expense_tracker/features/profile/domain/user_profile.dart';
 import 'package:expense_tracker/features/profile/presentation/controllers/profile_controller.dart';
 import 'package:expense_tracker/features/profile/presentation/widgets/profile_form_widget.dart';
+import 'package:expense_tracker/features/settings/presentation/widgets/app_lock_section.dart';
 import 'package:expense_tracker/features/settings/presentation/widgets/currency_switcher.dart';
 import 'package:expense_tracker/features/settings/presentation/widgets/group.dart';
 import 'package:expense_tracker/features/settings/presentation/widgets/theme_option.dart';
+import 'package:expense_tracker/features/settings/presentation/widgets/widget_section.dart';
 import 'package:expense_tracker/features/settings/presentation/widgets/tile.dart';
 import 'package:expense_tracker/shared/widgets/screen_header.dart';
 import 'package:flutter/material.dart';
@@ -28,7 +30,8 @@ class SettingsScreen extends ConsumerWidget {
     final choice = await showDialog<String>(
       context: context,
       builder: (c) => AlertDialog(
-        title: Text('Use ${option.name} (${CurrencyFormatter.symbolFor(picked)})?'),
+        title: Text(
+            'Use ${option.name} (${CurrencyFormatter.symbolFor(picked)})?'),
         content: const Text(
           'Where should the new currency apply?\n\n'
           '• Everywhere: relabels your accounts, transactions and recurring rules. '
@@ -36,7 +39,8 @@ class SettingsScreen extends ConsumerWidget {
           '• New entries only: existing records keep their old currency.',
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
+          TextButton(
+              onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
           TextButton(
               onPressed: () => Navigator.pop(c, 'new'),
               child: const Text('New entries only')),
@@ -152,10 +156,14 @@ class SettingsScreen extends ConsumerWidget {
                         title: 'Currency',
                         subtitle:
                             '${currencyByCode(currencyCode).name} (${CurrencyFormatter.symbolFor(currencyCode)})',
-                        onTap: () => _changeCurrency(context, ref, currencyCode),
+                        onTap: () =>
+                            _changeCurrency(context, ref, currencyCode),
                       ),
                     ],
                   ),
+
+                  const AppLockSection(),
+                  const WidgetsSection(),
 
                   // Switches, times and test tools for every reminder type
                   const NotificationsSection(),

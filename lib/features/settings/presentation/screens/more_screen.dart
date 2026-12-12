@@ -1,4 +1,6 @@
 import 'package:expense_tracker/core/backup/backup_service.dart';
+import 'package:expense_tracker/features/export/presentation/screens/export_screen.dart';
+import 'package:expense_tracker/features/settings/presentation/screens/erase_data_screen.dart';
 import 'package:expense_tracker/core/router/app_routes.dart';
 import 'package:expense_tracker/core/storage/app_prefs.dart';
 import 'package:expense_tracker/core/theme/app_pallete.dart';
@@ -197,6 +199,24 @@ class MoreScreen extends ConsumerWidget {
                   title: 'Backup & restore',
                   subtitle: _backupSubtitle(backup),
                   onTap: () => context.push(AppRoutes.backup),
+                ),
+                Tile(
+                  icon: Icons.table_view_rounded,
+                  color: cs.primary,
+                  title: 'Export data',
+                  subtitle: 'CSV for spreadsheets or a PDF report',
+                  onTap: () => Navigator.of(context, rootNavigator: true).push(
+                    MaterialPageRoute(builder: (_) => const ExportScreen()),
+                  ),
+                ),
+                Tile(
+                  icon: Icons.delete_forever_rounded,
+                  color: cs.error,
+                  title: 'Erase all data',
+                  subtitle: 'Delete everything stored on this phone',
+                  onTap: () => Navigator.of(context, rootNavigator: true).push(
+                    MaterialPageRoute(builder: (_) => const EraseDataScreen()),
+                  ),
                 ),
               ],
             ),

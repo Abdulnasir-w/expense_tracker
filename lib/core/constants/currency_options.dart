@@ -4,58 +4,138 @@ class CurrencyOption {
   final String name;
 }
 
-/// Starter list. Replace with a full ISO 4217 picker when you build
-/// the multi-currency feature.
+/// Popular first, then A to Z by name.
 const kCurrencies = <CurrencyOption>[
-  CurrencyOption('PKR', 'Pakistani Rupee'),
   CurrencyOption('USD', 'US Dollar'),
   CurrencyOption('EUR', 'Euro'),
   CurrencyOption('GBP', 'British Pound'),
-  CurrencyOption('AED', 'UAE Dirham'),
-  CurrencyOption('SAR', 'Saudi Riyal'),
-  CurrencyOption('INR', 'Indian Rupee'),
-  CurrencyOption('BDT', 'Bangladeshi Taka'),
   CurrencyOption('CAD', 'Canadian Dollar'),
   CurrencyOption('AUD', 'Australian Dollar'),
-  CurrencyOption('TRY', 'Turkish Lira'),
+  CurrencyOption('CHF', 'Swiss Franc'),
+  CurrencyOption('INR', 'Indian Rupee'),
+  CurrencyOption('PKR', 'Pakistani Rupee'),
+  CurrencyOption('AED', 'UAE Dirham'),
+  CurrencyOption('SAR', 'Saudi Riyal'),
+  CurrencyOption('ARS', 'Argentine Peso'),
+  CurrencyOption('BDT', 'Bangladeshi Taka'),
+  CurrencyOption('BRL', 'Brazilian Real'),
+  CurrencyOption('BGN', 'Bulgarian Lev'),
+  CurrencyOption('CLP', 'Chilean Peso'),
   CurrencyOption('CNY', 'Chinese Yuan'),
+  CurrencyOption('COP', 'Colombian Peso'),
+  CurrencyOption('CZK', 'Czech Koruna'),
+  CurrencyOption('DKK', 'Danish Krone'),
+  CurrencyOption('EGP', 'Egyptian Pound'),
+  CurrencyOption('GEL', 'Georgian Lari'),
+  CurrencyOption('HKD', 'Hong Kong Dollar'),
+  CurrencyOption('HUF', 'Hungarian Forint'),
+  CurrencyOption('ISK', 'Icelandic Krona'),
+  CurrencyOption('IDR', 'Indonesian Rupiah'),
+  CurrencyOption('ILS', 'Israeli Shekel'),
+  CurrencyOption('JPY', 'Japanese Yen'),
+  CurrencyOption('JOD', 'Jordanian Dinar'),
+  CurrencyOption('KZT', 'Kazakhstani Tenge'),
+  CurrencyOption('KES', 'Kenyan Shilling'),
+  CurrencyOption('KWD', 'Kuwaiti Dinar'),
+  CurrencyOption('MYR', 'Malaysian Ringgit'),
+  CurrencyOption('MXN', 'Mexican Peso'),
+  CurrencyOption('MAD', 'Moroccan Dirham'),
+  CurrencyOption('NPR', 'Nepalese Rupee'),
+  CurrencyOption('NZD', 'New Zealand Dollar'),
+  CurrencyOption('NGN', 'Nigerian Naira'),
+  CurrencyOption('NOK', 'Norwegian Krone'),
+  CurrencyOption('OMR', 'Omani Rial'),
+  CurrencyOption('PEN', 'Peruvian Sol'),
+  CurrencyOption('PHP', 'Philippine Peso'),
+  CurrencyOption('PLN', 'Polish Zloty'),
+  CurrencyOption('QAR', 'Qatari Riyal'),
+  CurrencyOption('RON', 'Romanian Leu'),
+  CurrencyOption('RUB', 'Russian Ruble'),
+  CurrencyOption('SGD', 'Singapore Dollar'),
+  CurrencyOption('ZAR', 'South African Rand'),
+  CurrencyOption('KRW', 'South Korean Won'),
+  CurrencyOption('LKR', 'Sri Lankan Rupee'),
+  CurrencyOption('SEK', 'Swedish Krona'),
+  CurrencyOption('TWD', 'Taiwan Dollar'),
+  CurrencyOption('THB', 'Thai Baht'),
+  CurrencyOption('TRY', 'Turkish Lira'),
+  CurrencyOption('UAH', 'Ukrainian Hryvnia'),
+  CurrencyOption('VND', 'Vietnamese Dong'),
 ];
 
 CurrencyOption currencyByCode(String code) => kCurrencies.firstWhere(
       (c) => c.code == code,
-      orElse: () => kCurrencies.first,
+      orElse: () => CurrencyOption(code, code),
     );
+
+const _euroCountries = {
+  'AT', 'BE', 'HR', 'CY', 'EE', 'FI', 'FR', 'DE', 'GR', 'IE', 'IT', 'LV',
+  'LT', 'LU', 'MT', 'NL', 'PT', 'SK', 'SI', 'ES', 'MC', 'SM', 'VA', 'AD',
+  'ME', 'XK',
+  'BG', // joined the euro on 1 Jan 2026
+};
+
+const _countryCurrency = <String, String>{
+  'US': 'USD',
+  'GB': 'GBP',
+  'CA': 'CAD',
+  'AU': 'AUD',
+  'NZ': 'NZD',
+  'CH': 'CHF',
+  'LI': 'CHF',
+  'SE': 'SEK',
+  'NO': 'NOK',
+  'DK': 'DKK',
+  'IS': 'ISK',
+  'PL': 'PLN',
+  'CZ': 'CZK',
+  'HU': 'HUF',
+  'RO': 'RON',
+  'TR': 'TRY',
+  'UA': 'UAH',
+  'RU': 'RUB',
+  'GE': 'GEL',
+  'KZ': 'KZT',
+  'IN': 'INR',
+  'PK': 'PKR',
+  'BD': 'BDT',
+  'LK': 'LKR',
+  'NP': 'NPR',
+  'AE': 'AED',
+  'SA': 'SAR',
+  'QA': 'QAR',
+  'KW': 'KWD',
+  'OM': 'OMR',
+  'JO': 'JOD',
+  'IL': 'ILS',
+  'EG': 'EGP',
+  'MA': 'MAD',
+  'NG': 'NGN',
+  'KE': 'KES',
+  'ZA': 'ZAR',
+  'CN': 'CNY',
+  'HK': 'HKD',
+  'TW': 'TWD',
+  'JP': 'JPY',
+  'KR': 'KRW',
+  'SG': 'SGD',
+  'MY': 'MYR',
+  'TH': 'THB',
+  'VN': 'VND',
+  'ID': 'IDR',
+  'PH': 'PHP',
+  'BR': 'BRL',
+  'MX': 'MXN',
+  'AR': 'ARS',
+  'CL': 'CLP',
+  'CO': 'COP',
+  'PE': 'PEN',
+};
 
 /// Picks a sensible default currency from the device region.
 String currencyForCountry(String? countryCode) {
-  switch (countryCode) {
-    case 'PK':
-      return 'PKR';
-    case 'GB':
-      return 'GBP';
-    case 'AE':
-      return 'AED';
-    case 'SA':
-      return 'SAR';
-    case 'IN':
-      return 'INR';
-    case 'BD':
-      return 'BDT';
-    case 'CA':
-      return 'CAD';
-    case 'AU':
-      return 'AUD';
-    case 'TR':
-      return 'TRY';
-    case 'CN':
-      return 'CNY';
-    case 'DE':
-    case 'FR':
-    case 'IT':
-    case 'ES':
-    case 'NL':
-      return 'EUR';
-    default:
-      return 'USD';
-  }
+  final c = countryCode?.toUpperCase();
+  if (c == null) return 'USD';
+  if (_euroCountries.contains(c)) return 'EUR';
+  return _countryCurrency[c] ?? 'USD';
 }

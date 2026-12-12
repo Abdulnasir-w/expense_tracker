@@ -49,6 +49,13 @@ dependencies:
   flutter_file_dialog: ^3.3.6
   google_sign_in: ^7.2.0
   http: ^1.6.0
+  local_auth: ^3.0.2
+  flutter_secure_storage: ^11.2.0
+  crypto: ^3.0.8
+  pdf: ^3.13.1
+  home_widget: ^0.10.0
+  google_mlkit_text_recognition: ^1.0.3
+  google_mlkit_document_scanner: ^0.7.2
 
 
 dev_dependencies:
@@ -107,5 +114,3 @@ flutter:
   assets:
     - assets/
 
-  # For details regarding fonts from package dependencies,
-  # see https://flutter.dev/custom-fonts/#from-packages

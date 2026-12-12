@@ -1,17 +1,16 @@
+import 'dart:io';
+
 import 'package:expense_tracker/core/notification/alert.dart';
 import 'package:expense_tracker/core/theme/app_pallete.dart';
+import 'package:expense_tracker/features/transactions/presentation/model/transaction_prefill.dart';
 import 'package:expense_tracker/features/transactions/presentation/screens/reciept_viewer_screen.dart';
-import 'package:expense_tracker/features/transactions/presentation/widgets/account_row.dart';
-import 'package:expense_tracker/features/transactions/presentation/widgets/choice.dart';
-import 'package:expense_tracker/features/transactions/presentation/widgets/receipt_row.dart';
-import 'package:expense_tracker/features/transactions/presentation/widgets/source_tile.dart';
-import 'package:expense_tracker/features/transactions/presentation/widgets/type_pill.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
 import '../../../../core/database/hive_service.dart';
+import '../../../../core/security/app_lock_controller.dart';
 import '../../../../core/notification/reminder_coordinator.dart';
 import '../../../../core/storage/receipt_store.dart';
 import '../../../../core/theme/app_category_icons.dart';
@@ -27,14 +26,19 @@ import '../controllers/transaction_controller.dart';
 /// instead of a real category.
 const kTransferCategoryId = 'transfer';
 
+/// Single unified form screen for both Adding and Editing transactions.
 class TransactionFormScreen extends ConsumerStatefulWidget {
   final TransactionEntity? initialTransaction;
   final TransactionType defaultType;
+
+  /// Opens the form already filled in (scanned receipt, Quick Add "More details").
+  final TransactionPrefill? prefill;
 
   const TransactionFormScreen({
     super.key,
     this.initialTransaction,
     this.defaultType = TransactionType.expense,
+    this.prefill,
   });
 
   @override
@@ -86,6 +90,30 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
     _accountId = init?.accountId;
     _toAccountId = init?.toAccountId;
     _selectedDate = init?.date ?? DateTime.now();
+
+    final pf = widget.prefill;
+    if (pf != null && init == null) {
+      _type = pf.type ?? _type;
+      if (pf.title != null) _titleController.text = pf.title!;
+      if (pf.amountMinor != null) {
+        final major = CurrencyFormatter.toMajor(pf.amountMinor!);
+        _amountController.text = major % 1 == 0
+            ? major.toInt().toString()
+            : major.toStringAsFixed(2);
+      }
+      if (pf.date != null) _selectedDate = pf.date!;
+      _categoryId = pf.categoryId ?? _categoryId;
+      _accountId = pf.accountId ?? _accountId;
+      _hasUserEdits = true;
+      final photo = pf.receiptPath;
+      if (photo != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) async {
+          final saved = await ref.read(receiptStoreProvider).importFile(photo);
+          if (!mounted) return;
+          setState(() => _receipts.add(saved));
+        });
+      }
+    }
 
     _titleController.addListener(_markEdited);
     _amountController.addListener(_markEdited);
@@ -157,7 +185,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
               Row(
                 children: [
                   Expanded(
-                    child: SourceTile(
+                    child: _SourceTile(
                       icon: Icons.photo_camera_rounded,
                       label: 'Camera',
                       onTap: () => Navigator.pop(ctx, ImageSource.camera),
@@ -165,7 +193,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                   ),
                   const SizedBox(width: 12),
                   Expanded(
-                    child: SourceTile(
+                    child: _SourceTile(
                       icon: Icons.photo_library_rounded,
                       label: 'Gallery',
                       onTap: () => Navigator.pop(ctx, ImageSource.gallery),
@@ -179,6 +207,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
       ),
     );
     if (source == null) return;
+    ref.read(appLockProvider.notifier).skipNextLock();
 
     final picked = await ImagePicker().pickImage(
       source: source,
@@ -447,6 +476,11 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        if (widget.prefill?.fromScan == true) ...[
+                          _ScanBanner(
+                              foundAmount: widget.prefill!.amountMinor != null),
+                          const SizedBox(height: 14),
+                        ],
                         // ── Type switcher ─────────────────────────────
                         Container(
                           padding: const EdgeInsets.all(4),
@@ -458,7 +492,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                           ),
                           child: Row(
                             children: [
-                              TypePill(
+                              _TypePill(
                                 label: 'Expense',
                                 icon: Icons.north_east_rounded,
                                 active: _type == TransactionType.expense,
@@ -469,7 +503,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                                   _hasUserEdits = true;
                                 }),
                               ),
-                              TypePill(
+                              _TypePill(
                                 label: 'Income',
                                 icon: Icons.south_west_rounded,
                                 active: _type == TransactionType.income,
@@ -480,7 +514,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                                   _hasUserEdits = true;
                                 }),
                               ),
-                              TypePill(
+                              _TypePill(
                                 label: 'Transfer',
                                 icon: Icons.swap_horiz_rounded,
                                 active: _type == TransactionType.transfer,
@@ -557,13 +591,11 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                                           ),
                                         ),
                                         validator: (v) {
-                                          if (v == null || v.isEmpty) {
+                                          if (v == null || v.isEmpty)
                                             return 'Enter an amount';
-                                          }
                                           final n = double.tryParse(v);
-                                          if (n == null || n <= 0) {
+                                          if (n == null || n <= 0)
                                             return 'Enter a valid amount';
-                                          }
                                           return null;
                                         },
                                       ),
@@ -605,7 +637,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                             spacing: 8,
                             runSpacing: 8,
                             children: matchingCategories.map((c) {
-                              return Choice(
+                              return _Choice(
                                 label: c.name,
                                 icon: AppCategoryIcons.getIcon(c.iconKey),
                                 color: Color(c.colorValue),
@@ -649,7 +681,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                         _Label(_type == TransactionType.transfer
                             ? 'From account'
                             : 'Account'),
-                        AccountRow(
+                        _AccountRow(
                           accounts: accounts,
                           selectedId: _accountId,
                           onSelect: (id) => setState(() {
@@ -661,7 +693,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                         if (_type == TransactionType.transfer) ...[
                           const SizedBox(height: 16),
                           const _Label('To account'),
-                          AccountRow(
+                          _AccountRow(
                             accounts: accounts
                                 .where((a) => a.id != _accountId)
                                 .toList(),
@@ -680,21 +712,21 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                           spacing: 8,
                           runSpacing: 8,
                           children: [
-                            Choice(
+                            _Choice(
                               label: 'Today',
                               icon: Icons.today_rounded,
                               color: cs.primary,
                               selected: isToday,
                               onTap: () => _setDate(DateTime.now()),
                             ),
-                            Choice(
+                            _Choice(
                               label: 'Yesterday',
                               icon: Icons.history_rounded,
                               color: cs.primary,
                               selected: isYesterday,
                               onTap: () => _setDate(yesterday),
                             ),
-                            Choice(
+                            _Choice(
                               label: isCustomDate
                                   ? DateFormat('d MMM yyyy')
                                       .format(_selectedDate)
@@ -710,7 +742,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
 
                         // ── Receipt ───────────────────────────────────
                         const _Label('Receipt (optional)'),
-                        ReceiptRow(
+                        _ReceiptRow(
                           paths: _receipts,
                           canAdd:
                               _receipts.length < ReceiptStore.maxPerTransaction,
@@ -799,4 +831,331 @@ class _Label extends StatelessWidget {
               ?.copyWith(fontWeight: FontWeight.w800),
         ),
       );
+}
+
+class _TypePill extends StatelessWidget {
+  const _TypePill({
+    required this.label,
+    required this.icon,
+    required this.active,
+    required this.fg,
+    required this.bg,
+    required this.onTap,
+  });
+
+  final String label;
+  final IconData icon;
+  final bool active;
+  final Color fg;
+  final Color bg;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Expanded(
+      child: GestureDetector(
+        onTap: onTap,
+        behavior: HitTestBehavior.opaque,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          padding: const EdgeInsets.symmetric(vertical: 11),
+          decoration: BoxDecoration(
+            color: active ? bg : Colors.transparent,
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 16, color: active ? fg : cs.onSurfaceVariant),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: active ? FontWeight.w800 : FontWeight.w500,
+                  color: active ? fg : cs.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Choice extends StatelessWidget {
+  const _Choice({
+    required this.label,
+    required this.icon,
+    required this.color,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final IconData icon;
+  final Color color;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        decoration: BoxDecoration(
+          color: selected ? color.withValues(alpha: 0.16) : Colors.transparent,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: selected ? color : cs.outlineVariant,
+            width: selected ? 1.6 : 1,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 17, color: selected ? color : cs.onSurfaceVariant),
+            const SizedBox(width: 7),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
+                color: selected ? cs.onSurface : cs.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AccountRow extends StatelessWidget {
+  const _AccountRow({
+    required this.accounts,
+    required this.selectedId,
+    required this.onSelect,
+  });
+
+  final List accounts;
+  final String? selectedId;
+  final ValueChanged<String> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    if (accounts.isEmpty) {
+      return Text('No other accounts available',
+          style: TextStyle(color: cs.onSurfaceVariant));
+    }
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (final a in accounts)
+          _Choice(
+            label: a.name as String,
+            icon: AppCategoryIcons.getIcon(a.iconKey as String),
+            color: Color(a.colorValue as int),
+            selected: selectedId == a.id,
+            onTap: () => onSelect(a.id as String),
+          ),
+      ],
+    );
+  }
+}
+
+class _SourceTile extends StatelessWidget {
+  const _SourceTile(
+      {required this.icon, required this.label, required this.onTap});
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Material(
+      color: cs.primaryContainer.withValues(alpha: 0.7),
+      borderRadius: BorderRadius.circular(20),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 18),
+          child: Column(
+            children: [
+              Icon(icon, color: cs.onPrimaryContainer, size: 28),
+              const SizedBox(height: 8),
+              Text(label,
+                  style: TextStyle(
+                      color: cs.onPrimaryContainer,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Thumbnails of attached receipts plus an "add" tile.
+class _ReceiptRow extends StatelessWidget {
+  const _ReceiptRow({
+    required this.paths,
+    required this.canAdd,
+    required this.onAdd,
+    required this.onOpen,
+    required this.onRemove,
+  });
+
+  final List<String> paths;
+  final bool canAdd;
+  final VoidCallback onAdd;
+  final ValueChanged<int> onOpen;
+  final ValueChanged<int> onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final tt = Theme.of(context).textTheme;
+
+    return SizedBox(
+      height: 92,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        children: [
+          for (var i = 0; i < paths.length; i++)
+            Padding(
+              padding: const EdgeInsets.only(right: 10, top: 6),
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  GestureDetector(
+                    onTap: () => onOpen(i),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(16),
+                      child: Image.file(
+                        File(paths[i]),
+                        width: 80,
+                        height: 80,
+                        fit: BoxFit.cover,
+                        cacheWidth: 240,
+                        errorBuilder: (_, __, ___) => Container(
+                          width: 80,
+                          height: 80,
+                          color: cs.surfaceContainerHigh,
+                          child: Icon(Icons.broken_image_outlined,
+                              color: cs.onSurfaceVariant),
+                        ),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    top: -6,
+                    right: -6,
+                    child: GestureDetector(
+                      onTap: () => onRemove(i),
+                      child: Container(
+                        width: 24,
+                        height: 24,
+                        decoration: BoxDecoration(
+                          color: cs.error,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: cs.surface, width: 2),
+                        ),
+                        child: Icon(Icons.close_rounded,
+                            size: 14, color: cs.onError),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          if (canAdd)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Material(
+                color: Colors.transparent,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  side: BorderSide(
+                      color: cs.primary.withValues(alpha: 0.5), width: 1.4),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: onAdd,
+                  child: SizedBox(
+                    width: 80,
+                    height: 80,
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.add_a_photo_rounded,
+                            color: cs.primary, size: 24),
+                        const SizedBox(height: 4),
+                        Text(
+                          paths.isEmpty ? 'Add' : 'Add more',
+                          style: tt.labelSmall?.copyWith(
+                              color: cs.primary, fontWeight: FontWeight.w700),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Shown on top of the form when it was opened from a scanned receipt.
+class _ScanBanner extends StatelessWidget {
+  const _ScanBanner({required this.foundAmount});
+  final bool foundAmount;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final tt = Theme.of(context).textTheme;
+    final warn = !foundAmount;
+    final color = warn ? cs.error : cs.primary;
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+              warn
+                  ? Icons.info_outline_rounded
+                  : Icons.document_scanner_rounded,
+              size: 20,
+              color: color),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              warn
+                  ? "We couldn't read the total. Enter the amount and we'll keep the photo as the receipt."
+                  : 'Filled in from your receipt. Please check the amount and date before saving.',
+              style: tt.bodySmall?.copyWith(height: 1.4),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

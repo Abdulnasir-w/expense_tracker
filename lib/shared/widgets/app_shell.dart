@@ -1,15 +1,20 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
 import 'package:expense_tracker/core/notification/alert.dart';
-import 'package:expense_tracker/core/notification/notification_tap_handler.dart';
-import 'package:expense_tracker/core/router/app_routes.dart';
-import 'package:expense_tracker/core/router/notification_router.dart'
+import 'package:expense_tracker/core/notification/notification_tap_handler.dart'
     hide notificationTapHandlerProvider;
+import 'package:expense_tracker/core/router/app_routes.dart';
 import 'package:expense_tracker/core/di/providers.dart';
 import 'package:expense_tracker/core/backup/backup_service.dart';
+import 'package:expense_tracker/core/router/notification_router.dart';
 import 'package:expense_tracker/core/storage/app_prefs.dart';
 import 'package:expense_tracker/core/theme/app_pallete.dart';
+import 'package:expense_tracker/core/widgets/home_widget_service.dart';
+import 'package:expense_tracker/core/security/app_lock_controller.dart';
+import 'package:expense_tracker/features/quick%20add/presentation/widgets/reciept_scanner.dart';
+import 'package:home_widget/home_widget.dart';
 import 'package:expense_tracker/features/recurring/presentation/widgets/due_bills_sheet.dart';
 import 'package:expense_tracker/core/notification/reminder_coordinator.dart';
 import 'package:expense_tracker/features/profile/presentation/controllers/profile_controller.dart';
@@ -32,11 +37,11 @@ class _NavSpec {
 const _tabs = [
   _NavSpec('Home', FluentIcons.home_24_regular, FluentIcons.home_24_filled,
       AppRoutes.home),
-  _NavSpec('Activity', FluentIcons.receipt_24_regular,
-      FluentIcons.receipt_24_filled, AppRoutes.transactions),
+  _NavSpec('Activity', Icons.receipt_long_outlined, Icons.receipt_long_rounded,
+      AppRoutes.transactions),
   _NavSpec('Analytics', FluentIcons.data_pie_24_regular,
       FluentIcons.data_pie_24_filled, AppRoutes.statistics),
-  _NavSpec('More', FluentIcons.grid_24_regular, FluentIcons.grid_24_filled,
+  _NavSpec('More', Icons.grid_view_outlined, Icons.grid_view_rounded,
       AppRoutes.more),
 ];
 
@@ -60,6 +65,7 @@ class _AppShellState extends ConsumerState<AppShell>
   bool _runningRecurring = false;
   bool _dueSheetOpen = false;
   late final AppLifecycleListener _lifecycle;
+  StreamSubscription<Uri?>? _widgetSub;
 
   @override
   void initState() {
@@ -67,7 +73,17 @@ class _AppShellState extends ConsumerState<AppShell>
     // Create any recurring transactions that are due: on launch and every
     // time the app comes back to the foreground.
     _lifecycle = AppLifecycleListener(onResume: _runRecurring);
+    // Taps on the home-screen widgets while the app is already running.
+    _widgetSub = HomeWidget.widgetClicked.listen(_handleWidgetUri);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
+      // App was cold-started from a home-screen widget: open its add screen
+      // straight away (the launch Uri was read once, before the first frame).
+      final launchUri = ref.read(appLockStoreProvider).takeLaunchUri();
+      if (launchUri != null && mounted) {
+        _handleWidgetUri(launchUri);
+      } else {
+        ref.read(appLockProvider.notifier).widgetLaunchHandled();
+      }
       await _runRecurring();
       // App was cold-started by tapping a notification.
       final payload =
@@ -131,6 +147,7 @@ class _AppShellState extends ConsumerState<AppShell>
 
   @override
   void dispose() {
+    _widgetSub?.cancel();
     _lifecycle.dispose();
     _menu.dispose();
     super.dispose();
@@ -150,7 +167,60 @@ class _AppShellState extends ConsumerState<AppShell>
 
   void _openRoute(String route) {
     _close();
-    context.push(route);
+    if (route == '__scan') {
+      scanReceiptFlow(context, ProviderScope.containerOf(context));
+    } else {
+      context.push(route);
+    }
+  }
+
+  /// Widget buttons: expensetracker://add-expense | add-income | scan
+  /// ("quick-add" is the old name and still works).
+  DateTime? _lastWidgetAt;
+
+  void _handleWidgetUri(Uri? uri) {
+    if (uri == null || !mounted) return;
+    // Ignore a duplicate delivery of the same tap.
+    final now = DateTime.now();
+    if (_lastWidgetAt != null &&
+        now.difference(_lastWidgetAt!) < const Duration(milliseconds: 1500)) {
+      return;
+    }
+    _lastWidgetAt = now;
+    final container = ProviderScope.containerOf(context);
+    switch (uri.host) {
+      case 'add-expense':
+        _openFromWidget(() => context.push(AppRoutes.addExpense));
+      case 'add-income':
+        _openFromWidget(() => context.push(AppRoutes.addIncome));
+      case 'quick-add':
+        final income = uri.queryParameters['type'] == 'income';
+        _openFromWidget(() =>
+            context.push(income ? AppRoutes.addIncome : AppRoutes.addExpense));
+      case 'scan':
+        _openFromWidget(() => scanReceiptFlow(context, container));
+    }
+  }
+
+  /// Opens one add screen from a widget. With app lock on, only that screen
+  /// is shown without a PIN; when it closes, the app locks and exits so the
+  /// user is back on their home screen.
+  Future<void> _openFromWidget(Future<dynamic> Function() open) async {
+    final lock = ref.read(appLockProvider.notifier);
+    final inCapture = lock.beginCapture();
+    lock.captureOpened();
+
+    // Open the add screen, then drop the launch cover once it has slid in.
+    final closed = open();
+    Future<void>.delayed(
+        const Duration(milliseconds: 450), lock.widgetLaunchHandled);
+    await closed;
+
+    // Closed after a capture: leave without ever showing the PIN screen.
+    if (inCapture) {
+      lock.beginExit();
+      await SystemNavigator.pop();
+    }
   }
 
   int _indexFor(String location) {
@@ -167,6 +237,7 @@ class _AppShellState extends ConsumerState<AppShell>
     final keys = ref.watch(tourKeysProvider);
     ref.watch(profileControllerProvider); // keeps the default currency in sync
     ref.watch(notificationTapHandlerProvider); // taps while the app is open
+    ref.watch(homeWidgetSyncProvider); // keeps home-screen widgets current
     final cs = Theme.of(context).colorScheme;
     final pal = context.palette;
     final inset = MediaQuery.paddingOf(context).bottom;
@@ -174,12 +245,12 @@ class _AppShellState extends ConsumerState<AppShell>
 
     final actions = <_MenuAction>[
       _MenuAction(
-        title: 'Add income',
-        subtitle: 'Money coming in',
-        icon: FluentIcons.arrow_down_24_regular,
-        fg: pal.income,
-        bg: pal.incomeContainer,
-        route: AppRoutes.addIncome,
+        title: 'Scan receipt',
+        subtitle: 'The camera reads the total',
+        icon: Icons.document_scanner_rounded,
+        fg: pal.warning,
+        bg: pal.warning.withValues(alpha: 0.16),
+        route: '__scan',
       ),
       _MenuAction(
         title: 'Add expense',
@@ -188,6 +259,14 @@ class _AppShellState extends ConsumerState<AppShell>
         fg: pal.expense,
         bg: pal.expenseContainer,
         route: AppRoutes.addExpense,
+      ),
+      _MenuAction(
+        title: 'Add income',
+        subtitle: 'Money coming in',
+        icon: FluentIcons.arrow_down_24_regular,
+        fg: pal.income,
+        bg: pal.incomeContainer,
+        route: AppRoutes.addIncome,
       ),
       _MenuAction(
         title: 'Transfer',

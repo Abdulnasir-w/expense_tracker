@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="widget_bg">#FBFCFE</color>
+    <color name="widget_bg_stroke">#E1E7F0</color>
+    <color name="widget_text">#101828</color>
+    <color name="widget_text_dim">#5B677A</color>
+    <color name="widget_accent">#2457C5</color>
+    <color name="widget_tile">#E9EFFB</color>
+    <color name="widget_track">#E3E9F4</color>
+
+    <!-- Expense = red, income = green, scan = blue -->
+    <color name="widget_expense">#D93B4F</color>
+    <color name="widget_on_expense">#FFFFFF</color>
+    <color name="widget_income">#17935F</color>
+    <color name="widget_on_income">#FFFFFF</color>
+    <color name="widget_scan_icon">#2457C5</color>
+</resources>

@@ -4,7 +4,8 @@ class DriveConfig {
   DriveConfig._();
 
   static const String webClientId =
-      'YOUR_WEB_CLIENT_ID.apps.googleusercontent.com';
+      "474774664080-u4m53an710cq3r993atj62vlit9lspgh.apps.googleusercontent.com";
+  //Android Client Id  '474774664080-1lum0u81gk5vslfkb67h3bt5n6jf2icn.apps.googleusercontent.com';
 
   static bool get isConfigured => !webClientId.startsWith('YOUR_');
 }

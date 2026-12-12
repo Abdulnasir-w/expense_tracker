@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="widget_bg">#151A24</color>
+    <color name="widget_bg_stroke">#283245</color>
+    <color name="widget_text">#E8EDF7</color>
+    <color name="widget_text_dim">#9AA6BA</color>
+    <color name="widget_accent">#8AAEFF</color>
+    <color name="widget_tile">#222C40</color>
+    <color name="widget_track">#2A3550</color>
+
+    <color name="widget_expense">#FF7585</color>
+    <color name="widget_on_expense">#3B0A13</color>
+    <color name="widget_income">#4ADE9A</color>
+    <color name="widget_on_income">#06281A</color>
+    <color name="widget_scan_icon">#8AAEFF</color>
+</resources>

@@ -1,10 +1,10 @@
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:expense_tracker/core/backup/backup_service.dart';
 import 'package:expense_tracker/core/backup/drive_backup_service.dart';
 import 'package:expense_tracker/core/backup/drive_config.dart';
 import 'package:expense_tracker/core/di/providers.dart';
+import 'package:expense_tracker/core/security/app_lock_controller.dart';
 import 'package:expense_tracker/core/notification/reminder_coordinator.dart';
 import 'package:expense_tracker/core/storage/app_prefs.dart';
 import 'package:expense_tracker/core/theme/app_pallete.dart';
@@ -89,6 +89,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
   // ───────────────────────── this phone / share ─────────────────────────
 
   Future<void> _saveToPhone() async {
+    ref.read(appLockProvider.notifier).skipNextLock();
     final file = await _busy('Creating backup…', _backup.createBackup);
     if (file == null) return;
     final saved = await FlutterFileDialog.saveFile(
@@ -104,6 +105,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
   }
 
   Future<void> _share() async {
+    ref.read(appLockProvider.notifier).skipNextLock();
     final file = await _busy('Creating backup…', _backup.createBackup);
     if (file == null) return;
     await SharePlus.instance.share(ShareParams(
@@ -117,6 +119,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
   // ───────────────────────── Google Drive ─────────────────────────
 
   Future<void> _connectDrive() async {
+    ref.read(appLockProvider.notifier).skipNextLock();
     final email = await _busy('Connecting…', _drive.signIn);
     if (email != null) {
       _refresh();
@@ -203,6 +206,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
   // ───────────────────────── restore from file ─────────────────────────
 
   Future<void> _restoreFromFile() async {
+    ref.read(appLockProvider.notifier).skipNextLock();
     final x = await openFile(acceptedTypeGroups: const [
       XTypeGroup(
         label: 'Backup',

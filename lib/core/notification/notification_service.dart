@@ -286,6 +286,8 @@ class NotificationService {
 
   Future<void> cancel(int id) => _plugin.cancel(id: id);
 
+  Future<void> cancelAll() => _plugin.cancelAll();
+
   /// Cancels only pending notifications whose id is in [from, to).
   Future<void> cancelRange(int from, int to) async {
     final pending = await _plugin.pendingNotificationRequests();
